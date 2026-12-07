@@ -3,6 +3,10 @@
 resource "truefoundry_gateway_installation" "gateway_eu" {
   name = "gateway-eu"
   url  = "https://gateway.example.com"
+
+  # The control plane accepts gateway connections only from these addresses:
+  # list every egress IP of the cluster the gateway runs in.
+  allowed_ip_cidrs = ["203.0.113.10", "192.0.2.0/24"]
 }
 
 # The gateway plane authenticates with the token as TFY_API_KEY. Hand it over

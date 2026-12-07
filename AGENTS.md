@@ -84,6 +84,7 @@ Per-resource `collaborators` and virtual account `permissions` are deprecated (c
 - Apply via generic `PUT apply` (`gateway-installation`, requires `isDefault`, no `action` in response). Generic delete rejects the type; use `DELETE llm-gateway/installations/{id}`.
 - List ignores `?name=`; stored manifest may omit `isDefault`, so read the entry's top-level one. A URL belongs to one installation per tenant (409).
 - `GET .../installations/token?name=` mints a new token on every call: call only on create, never on refresh.
+- "Gateway IP / CIDR" is manifest field `allowed_ip_cidrs` (**snake_case** in a camelCase manifest; bare IPs allowed; read off Cloud 2026-12-07). Apply replaces the manifest, so omitting it clears the list. Server-side rules (IPv6, empty list, bad syntax) unprobed: only tenant is production. Identity Provider Mapping not modeled.
 
 ### MCP servers
 

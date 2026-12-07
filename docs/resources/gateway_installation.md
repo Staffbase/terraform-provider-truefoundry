@@ -24,6 +24,10 @@ Import an existing installation by its name: `terraform import truefoundry_gatew
 resource "truefoundry_gateway_installation" "gateway_eu" {
   name = "gateway-eu"
   url  = "https://gateway.example.com"
+
+  # The control plane accepts gateway connections only from these addresses:
+  # list every egress IP of the cluster the gateway runs in.
+  allowed_ip_cidrs = ["203.0.113.10", "192.0.2.0/24"]
 }
 
 # The gateway plane authenticates with the token as TFY_API_KEY. Hand it over
@@ -47,6 +51,7 @@ resource "vault_kv_secret_v2" "gateway_token" {
 
 ### Optional
 
+- `allowed_ip_cidrs` (Set of String) IP addresses or CIDR prefixes (IPv4 or IPv6) the gateway plane connects to the control plane from, e.g. the cluster's egress IPs. When set, the control plane rejects gateway connections from any other address, so a missing egress IP locks the gateway out. Leave unset for no restriction; removing the attribute clears any list set on the control plane, including one set in the UI.
 - `enabled` (Boolean) Whether the gateway endpoint is offered on the control plane, e.g. in the Playground. Defaults to true.
 - `is_default` (Boolean) Whether this is the tenant's default gateway endpoint. Defaults to false.
 
