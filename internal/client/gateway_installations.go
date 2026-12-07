@@ -30,6 +30,9 @@ import (
 //	GET    /api/svc/v1/llm-gateway/installations/{id}        – one installation, {data: {...}}
 //	DELETE /api/svc/v1/llm-gateway/installations/{id}        – the generic delete endpoint rejects this type
 //	GET    /api/svc/v1/llm-gateway/installations/token?name= – mint the gateway's token, {"token": "..."}
+//
+// allowed_ip_cidrs was read off the Cloud control plane on 2026-12-07: snake_case
+// in an otherwise camelCase manifest, bare IPs allowed.
 const gatewayInstallationsPath = "/api/svc/v1/llm-gateway/installations"
 
 // GatewayInstallationManifest is a "gateway-installation" manifest. IsDefault
@@ -40,6 +43,9 @@ type GatewayInstallationManifest struct {
 	URL       string `json:"url"`
 	Enabled   bool   `json:"enabled"`
 	IsDefault bool   `json:"isDefault"`
+	// AllowedIPCIDRs restricts gateway connections to these IPs/CIDRs. Apply
+	// replaces the whole manifest, so omitting it clears the list.
+	AllowedIPCIDRs []string `json:"allowed_ip_cidrs,omitempty"`
 }
 
 // GatewayInstallation is a gateway installation as returned by the
@@ -50,8 +56,9 @@ type GatewayInstallation struct {
 	Name      string `json:"name"`
 	IsDefault bool   `json:"isDefault"`
 	Manifest  struct {
-		URL     string `json:"url"`
-		Enabled bool   `json:"enabled"`
+		URL            string   `json:"url"`
+		Enabled        bool     `json:"enabled"`
+		AllowedIPCIDRs []string `json:"allowed_ip_cidrs"`
 	} `json:"manifest"`
 }
 

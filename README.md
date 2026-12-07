@@ -302,6 +302,10 @@ make docs-check  # validate
   `metadata` filters of the SDK schema; the control plane accepts unknown
   `when` fields without validating them, so no undocumented filters are
   exposed.
+- Gateway installations (`truefoundry_gateway_installation`): the Identity
+  Provider Mapping is not modeled. `allowed_ip_cidrs` is: an apply without it
+  clears an IP/CIDR list set in the UI, so add the current list to the config
+  before the first apply.
 - Guardrail types: `azure-prompt-shield` and `azure-content-safety` (API-key auth,
   as `truefoundry_guardrail_group`). Other guardrail integrations (AWS Bedrock
   guardrails, PII detection, custom webhooks, …) are not modeled.

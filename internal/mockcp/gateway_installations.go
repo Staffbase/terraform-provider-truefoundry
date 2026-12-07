@@ -17,6 +17,7 @@ package mockcp
 import (
 	"fmt"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -67,6 +68,26 @@ func (s *Server) SetGatewayInstallationURL(name, url string) {
 	}
 }
 
+// SetGatewayInstallationIPs changes an installation's allowed_ip_cidrs
+// out-of-band (simulates drift); nil removes the field.
+func (s *Server) SetGatewayInstallationIPs(name string, ips []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, ok := s.installations[name]
+	if !ok {
+		return
+	}
+	if ips == nil {
+		delete(g.manifest, "allowed_ip_cidrs")
+		return
+	}
+	list := make([]any, len(ips))
+	for i, ip := range ips {
+		list[i] = ip
+	}
+	g.manifest["allowed_ip_cidrs"] = list
+}
+
 // DeleteGatewayInstallationByName removes an installation out-of-band.
 func (s *Server) DeleteGatewayInstallationByName(name string) {
 	s.mu.Lock()
@@ -97,6 +118,22 @@ func (s *Server) applyGatewayInstallation(w http.ResponseWriter, name string, ma
 	if !gatewayInstallationURLRe.MatchString(url) {
 		invalid(fmt.Sprintf("/url: must match pattern %q", gatewayInstallationURLRe.String()))
 		return
+	}
+
+	// The real control plane's rules for allowed_ip_cidrs are unprobed (the
+	// only tenant is production); check syntax like the provider does.
+	if raw, ok := manifest["allowed_ip_cidrs"]; ok {
+		list, ok := raw.([]any)
+		if !ok || len(list) == 0 {
+			invalid("/allowed_ip_cidrs: must be a non-empty array")
+			return
+		}
+		for i, item := range list {
+			if ip, ok := item.(string); !ok || !isIPOrCIDR(ip) {
+				invalid(fmt.Sprintf("/allowed_ip_cidrs/%d: must be an IP address or CIDR", i))
+				return
+			}
+		}
 	}
 
 	s.mu.Lock()
@@ -205,4 +242,12 @@ func (s *Server) handleGatewayInstallationToken(w http.ResponseWriter, r *http.R
 	}
 	g.tokens++
 	writeJSON(w, http.StatusOK, map[string]string{"token": fmt.Sprintf("gwtoken-%s-%d", name, g.tokens)})
+}
+
+func isIPOrCIDR(s string) bool {
+	if _, err := netip.ParseAddr(s); err == nil {
+		return true
+	}
+	_, err := netip.ParsePrefix(s)
+	return err == nil
 }

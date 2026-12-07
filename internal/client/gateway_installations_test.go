@@ -16,6 +16,8 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Staffbase/terraform-provider-truefoundry/internal/client"
@@ -58,5 +60,32 @@ func TestGatewayInstallationDryRunDoesNotConsumeID(t *testing.T) {
 	}
 	if _, err := c.GetGatewayInstallation(ctx, created.Data.ID); !client.IsNotFound(err) {
 		t.Fatalf("GetGatewayInstallation after delete error = %v, want 404", err)
+	}
+}
+
+// Unset allowed_ip_cidrs must be omitted from the manifest, not sent as null.
+func TestGatewayInstallationManifestOmitsUnsetIPs(t *testing.T) {
+	b, err := json.Marshal(client.GatewayInstallationManifest{Type: "gateway-installation", Name: "gateway-eu"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "allowed_ip_cidrs") {
+		t.Errorf("manifest %s contains allowed_ip_cidrs", b)
+	}
+	b, _ = json.Marshal(client.GatewayInstallationManifest{AllowedIPCIDRs: []string{"192.0.2.0/24"}})
+	if !strings.Contains(string(b), `"allowed_ip_cidrs":["192.0.2.0/24"]`) {
+		t.Errorf("manifest %s lacks allowed_ip_cidrs", b)
+	}
+}
+
+// The mock rejects malformed allowed_ip_cidrs entries like the provider does.
+func TestGatewayInstallationRejectsInvalidIPs(t *testing.T) {
+	c, _ := newTestClient(t)
+	manifest := client.GatewayInstallationManifest{
+		Type: "gateway-installation", Name: "gateway-eu", URL: "https://gateway.example.com",
+		AllowedIPCIDRs: []string{"192.0.2.0/24", "not-an-ip"},
+	}
+	if _, err := c.Apply(context.Background(), manifest, false); err == nil || !strings.Contains(err.Error(), "allowed_ip_cidrs/1") {
+		t.Fatalf("Apply error = %v, want allowed_ip_cidrs/1 rejection", err)
 	}
 }

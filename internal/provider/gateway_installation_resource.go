@@ -19,7 +19,9 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -60,12 +62,13 @@ type gatewayInstallationResource struct {
 }
 
 type gatewayInstallationResourceModel struct {
-	ID        types.String `tfsdk:"id"`
-	Name      types.String `tfsdk:"name"`
-	URL       types.String `tfsdk:"url"`
-	Enabled   types.Bool   `tfsdk:"enabled"`
-	IsDefault types.Bool   `tfsdk:"is_default"`
-	Token     types.String `tfsdk:"token"`
+	ID             types.String `tfsdk:"id"`
+	Name           types.String `tfsdk:"name"`
+	URL            types.String `tfsdk:"url"`
+	Enabled        types.Bool   `tfsdk:"enabled"`
+	IsDefault      types.Bool   `tfsdk:"is_default"`
+	AllowedIPCIDRs types.Set    `tfsdk:"allowed_ip_cidrs"`
+	Token          types.String `tfsdk:"token"`
 }
 
 func (r *gatewayInstallationResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -113,6 +116,19 @@ func (r *gatewayInstallationResource) Schema(_ context.Context, _ resource.Schem
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
 				Description: "Whether this is the tenant's default gateway endpoint. Defaults to false.",
+			},
+			"allowed_ip_cidrs": schema.SetAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Description: "IP addresses or CIDR prefixes (IPv4 or IPv6) the gateway plane connects to the control plane from, " +
+					"e.g. the cluster's egress IPs. When set, the control plane rejects gateway connections from any other " +
+					"address, so a missing egress IP locks the gateway out. Leave unset for no restriction; removing the " +
+					"attribute clears any list set on the control plane, including one set in the UI.",
+				Validators: []validator.Set{
+					setvalidator.SizeAtLeast(1),
+					setvalidator.NoNullValues(),
+					setvalidator.ValueStringsAre(ipOrCIDRValidator{}),
+				},
 			},
 			"token": schema.StringAttribute{
 				Computed:      true,
@@ -237,6 +253,11 @@ func (r *gatewayInstallationResource) apply(ctx context.Context, m *gatewayInsta
 		Enabled:   m.Enabled.ValueBool(),
 		IsDefault: m.IsDefault.ValueBool(),
 	}
+	if !m.AllowedIPCIDRs.IsNull() && !m.AllowedIPCIDRs.IsUnknown() {
+		for _, e := range m.AllowedIPCIDRs.Elements() {
+			manifest.AllowedIPCIDRs = append(manifest.AllowedIPCIDRs, e.(types.String).ValueString())
+		}
+	}
 	out, err := r.client.Apply(ctx, manifest, false)
 	if err != nil {
 		addError("Applying TrueFoundry gateway installation manifest failed", err.Error())
@@ -257,4 +278,12 @@ func gatewayInstallationToModel(inst *client.GatewayInstallation, m *gatewayInst
 	m.URL = types.StringValue(inst.Manifest.URL)
 	m.Enabled = types.BoolValue(inst.Manifest.Enabled)
 	m.IsDefault = types.BoolValue(inst.IsDefault)
+	m.AllowedIPCIDRs = types.SetNull(types.StringType)
+	if len(inst.Manifest.AllowedIPCIDRs) > 0 {
+		elems := make([]attr.Value, len(inst.Manifest.AllowedIPCIDRs))
+		for i, ip := range inst.Manifest.AllowedIPCIDRs {
+			elems[i] = types.StringValue(ip)
+		}
+		m.AllowedIPCIDRs = types.SetValueMust(types.StringType, elems)
+	}
 }

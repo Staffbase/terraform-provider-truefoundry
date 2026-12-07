@@ -213,3 +213,94 @@ func TestAccGatewayInstallation_invalidConfigRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestAccGatewayInstallation_allowedIPCIDRs(t *testing.T) {
+	mock, host := startMockControlPlane(t)
+	const addr = "truefoundry_gateway_installation.develop"
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: protoV6Factories,
+		Steps: []resource.TestStep{
+			{
+				Config: providerConfig(host) + gatewayInstallationConfig("develop", "https://gateway.example.com", ""),
+				Check:  resource.TestCheckNoResourceAttr(addr, "allowed_ip_cidrs"),
+			},
+			{
+				Config: providerConfig(host) + gatewayInstallationConfig("develop", "https://gateway.example.com",
+					`  allowed_ip_cidrs = ["135.220.234.11", "192.0.2.0/24", "2001:db8::/32"]`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "allowed_ip_cidrs.#", "3"),
+					resource.TestCheckTypeSetElemAttr(addr, "allowed_ip_cidrs.*", "135.220.234.11"),
+					resource.TestCheckTypeSetElemAttr(addr, "allowed_ip_cidrs.*", "192.0.2.0/24"),
+					resource.TestCheckTypeSetElemAttr(addr, "allowed_ip_cidrs.*", "2001:db8::/32"),
+					checkTokenCount(mock, "develop", 1),
+				),
+			},
+			{
+				ResourceName:            addr,
+				ImportState:             true,
+				ImportStateId:           "develop",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"token"},
+			},
+			{
+				// Out-of-band change is reverted.
+				PreConfig: func() { mock.SetGatewayInstallationIPs("develop", []string{"198.51.100.1"}) },
+				Config: providerConfig(host) + gatewayInstallationConfig("develop", "https://gateway.example.com",
+					`  allowed_ip_cidrs = ["192.0.2.0/24", "135.220.234.11"]`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "allowed_ip_cidrs.#", "2"),
+					resource.TestCheckTypeSetElemAttr(addr, "allowed_ip_cidrs.*", "135.220.234.11"),
+				),
+			},
+			{
+				// Removing the attribute clears the list on the control plane.
+				Config: providerConfig(host) + gatewayInstallationConfig("develop", "https://gateway.example.com", ""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.TestCheckNoResourceAttr(addr, "allowed_ip_cidrs"),
+			},
+			{
+				// A list set outside Terraform shows up as drift to remove.
+				PreConfig:          func() { mock.SetGatewayInstallationIPs("develop", []string{"198.51.100.1"}) },
+				Config:             providerConfig(host) + gatewayInstallationConfig("develop", "https://gateway.example.com", ""),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+func TestAccGatewayInstallation_invalidAllowedIPCIDRsRejected(t *testing.T) {
+	_, host := startMockControlPlane(t)
+
+	cases := map[string]struct {
+		value string
+		want  *regexp.Regexp
+	}{
+		"empty set":   {`[]`, regexp.MustCompile(`set must contain at least 1 elements`)},
+		"null member": {`[null]`, regexp.MustCompile(`attribute contains a null value`)},
+		"hostname":    {`["gateway.example.com"]`, regexp.MustCompile(`must be an IP address or CIDR prefix`)},
+		"bad address": {`["300.1.1.1"]`, regexp.MustCompile(`must be an IP address or CIDR prefix`)},
+		"bad prefix":  {`["10.0.0.0/33"]`, regexp.MustCompile(`must be an IP address or CIDR prefix`)},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			resource.Test(t, resource.TestCase{
+				ProtoV6ProviderFactories: protoV6Factories,
+				Steps: []resource.TestStep{{
+					Config: providerConfig(host) + gatewayInstallationConfig("develop", "https://gateway.example.com",
+						"  allowed_ip_cidrs = "+tc.value),
+					ExpectError: tc.want,
+				}},
+			})
+		})
+	}
+}
