@@ -286,6 +286,7 @@ func TestAccGatewayInstallation_invalidAllowedIPCIDRsRejected(t *testing.T) {
 		want  *regexp.Regexp
 	}{
 		"empty set":   {`[]`, regexp.MustCompile(`set must contain at least 1 elements`)},
+		"null member": {`[null]`, regexp.MustCompile(`attribute contains a null value`)},
 		"hostname":    {`["gateway.example.com"]`, regexp.MustCompile(`must be an IP address or CIDR prefix`)},
 		"bad address": {`["300.1.1.1"]`, regexp.MustCompile(`must be an IP address or CIDR prefix`)},
 		"bad prefix":  {`["10.0.0.0/33"]`, regexp.MustCompile(`must be an IP address or CIDR prefix`)},

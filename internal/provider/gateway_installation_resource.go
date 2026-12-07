@@ -126,6 +126,7 @@ func (r *gatewayInstallationResource) Schema(_ context.Context, _ resource.Schem
 					"attribute clears any list set on the control plane, including one set in the UI.",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
+					setvalidator.NoNullValues(),
 					setvalidator.ValueStringsAre(ipOrCIDRValidator{}),
 				},
 			},
