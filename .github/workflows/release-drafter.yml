@@ -13,7 +13,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
-    uses: Staffbase/gha-workflows/.github/workflows/template_release_drafter.yml@dd390f98086421acec3b7e3eb5b2508c4072cfc2 # v20.6.0
+    uses: Staffbase/gha-workflows/.github/workflows/template_release_drafter.yml@23420d862b79978148b1a5df28bd690c1bfa3fc3 # v20.8.0
     secrets:
       client_id: ${{ vars.STAFFBASE_ACTIONS_CLIENT_ID }}
       private_key: ${{ secrets.STAFFBASE_ACTIONS_PRIVATE_KEY }}
